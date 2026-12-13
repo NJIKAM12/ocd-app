@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a3d91">
+  <title>OCD · Mon espace</title>
+  <link rel="stylesheet" href="ocd.css">
+  <style>
+    .moi { display: flex; align-items: center; gap: 14px; }
+    .moi-texte { flex: 1; min-width: 0; }
+    .moi-texte strong { display: block; font-size: 18px; color: var(--bleu-nuit); }
+    .moi-texte span { font-size: 13px; color: var(--gris); }
+    .liens { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .liens .bouton { font-size: 14px; padding: 9px 14px; }
+    .apercus { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .apercu { position: relative; width: 88px; height: 88px; }
+    .apercu img { width: 100%; height: 100%; object-fit: cover; border-radius: 10px; border: 2px solid var(--bordure); }
+    .apercu button { position: absolute; top: -8px; right: -8px; width: 26px; height: 26px; border-radius: 50%; border: none; background: var(--erreur); color: #fff; font-size: 16px; line-height: 1; cursor: pointer; }
+    .titre-ligne { margin: 22px 2px 10px; }
+    .titre-ligne h2 { font-size: 19px; color: var(--bleu-nuit); }
+  </style>
+</head>
+<body>
+  <header class="haut">
+    <div class="barre">
+      <img data-ocd="icone" alt="Icône OCD" width="38" height="38">
+      <strong>OCD</strong>
+      <a class="lien-haut" href="index.html">← Accueil</a>
+    </div>
+    <div class="intro">
+      <h1>Mon espace</h1>
+      <p>Publiez vos réalisations : vos photos parlent mieux que n’importe quelle présentation.</p>
+    </div>
+  </header>
+
+  <main>
+    <div class="carte statut" id="chargement">Chargement…</div>
+
+    <div id="contenu" hidden>
+      <div class="bandeau" id="bandeauProfil" hidden>✅ Votre profil est bien enregistré. Publiez maintenant votre première réalisation !</div>
+
+      <div class="carte">
+        <div class="moi">
+          <img class="avatar moyen" id="moiPhoto" alt="">
+          <div class="moi-texte"><strong id="moiNom"></strong><span id="moiMetiers"></span></div>
+        </div>
+        <div class="liens">
+          <a class="bouton clair" id="lienPublic" href="#">Voir mon profil public</a>
+          <a class="bouton clair" href="profil.html">Modifier mon profil</a>
+          <button type="button" class="bouton clair" id="btnDeconnexion">Me déconnecter</button>
+        </div>
+      </div>
+
+      <form class="section" id="formPublier">
+        <h2>Publier une réalisation</h2>
+        <p class="sous">Ajoutez de 1 à 4 photos de votre travail et un commentaire. Elles apparaîtront sur l’accueil et sur votre profil.</p>
+        <button type="button" class="bouton clair" id="btnPhotos">📷 Choisir des photos</button>
+        <input type="file" id="fichiers" accept="image/*" multiple hidden>
+        <div class="apercus" id="apercus"></div>
+
+        <label for="commentaire">Commentaire</label>
+        <textarea id="commentaire" maxlength="1000" placeholder="Ex : Installation complète d’un chauffe-eau. Travail terminé en une journée."></textarea>
+
+        <p class="message" id="message" role="status"></p>
+        <button type="submit" class="bouton large" id="btnPublier">Publier</button>
+      </form>
+
+      <div class="titre-ligne"><h2>Mes publications</h2></div>
+      <div id="liste"></div>
+      <p class="statut" id="statutListe"></p>
+      <button type="button" class="bouton clair large" id="btnPlus" hidden>Voir plus</button>
+    </div>
+  </main>
+
+  <script src="ocd.js"></script>
+  <script>
+    var el = OCD.el;
+    var chargement = document.getElementById("chargement");
+    var message = document.getElementById("message");
+    var authId = null;
+    var choisis = [];            // fichiers choisis (4 au maximum)
+    var curseur = null, termine = false, enCours = false;
+
+    function dire(contenu, type) {
+      message.className = "message" + (type ? " " + type : "");
+      message.textContent = "";
+      if (typeof contenu === "string") message.textContent = contenu;
+      else if (contenu) message.appendChild(contenu);
+    }
+    function lienReconnexion() {
+      return el("span", {}, "Votre session a expiré. ", el("a", { href: "compte.html", texte: "Reconnectez-vous" }), ", puis revenez ici.");
+    }
+
+    // ---------- Choix des photos ----------
+    function majApercus() {
+      var zone = document.getElementById("apercus");
+      zone.replaceChildren();
+      choisis.forEach(function (f, i) {
+        var img = el("img", { alt: "Photo " + (i + 1) });
+        img.src = URL.createObjectURL(f);
+        zone.appendChild(el("div", { class: "apercu" }, img,
+          el("button", { type: "button", "aria-label": "Retirer cette photo", texte: "×", onclick: function () { choisis.splice(i, 1); majApercus(); } })));
+      });
+    }
+    document.getElementById("btnPhotos").addEventListener("click", function () { document.getElementById("fichiers").click(); });
+    document.getElementById("fichiers").addEventListener("change", function (e) {
+      Array.from(e.target.files).forEach(function (f) { if (choisis.length < 4) choisis.push(f); });
+      if (e.target.files.length + choisis.length > 4 && choisis.length === 4) dire("4 photos au maximum par publication.", "erreur");
+      e.target.value = "";
+      majApercus();
+    });
+
+    // ---------- Publication ----------
+    document.getElementById("formPublier").addEventListener("submit", async function (e) {
+      e.preventDefault();
+      if (choisis.length === 0) { dire("Ajoutez au moins une photo.", "erreur"); return; }
+      var bouton = document.getElementById("btnPublier");
+      bouton.disabled = true;
+      dire("");
+      var envoyees = [];
+      try {
+        for (var i = 0; i < choisis.length; i++) {
+          bouton.textContent = "Envoi de la photo " + (i + 1) + "/" + choisis.length + "…";
+          var blob = await OCD.reduireImage(choisis[i], { max: 1280, qualite: 0.8 });
+          envoyees.push(await OCD.televerser("realisations", authId + "/" + Date.now() + "-" + i + ".jpg", blob));
+        }
+        bouton.textContent = "Publication…";
+        await OCD.appelerAuth("/realisations", OCD.envoyerJson("POST", {
+          commentaire: document.getElementById("commentaire").value,
+          photos: envoyees
+        }));
+        choisis = []; majApercus();
+        document.getElementById("commentaire").value = "";
+        dire("✅ Publié ! Votre réalisation est visible sur l’accueil.", "ok");
+        document.getElementById("bandeauProfil").hidden = true;
+        await rechargerListe();
+      } catch (err) {
+        envoyees.forEach(function (u) { OCD.supprimerPhoto(u); });
+        if (err.statut === 401) dire(lienReconnexion(), "erreur"); else dire(err.message, "erreur");
+      }
+      bouton.disabled = false;
+      bouton.textContent = "Publier";
+    });
+
+    // ---------- Mes publications ----------
+    function carteMaPublication(r) {
+      var carte;
+      var bouton = el("button", { type: "button", class: "bouton danger", texte: "Supprimer" });
+      var minuteur = null;
+      bouton.addEventListener("click", async function () {
+        if (bouton.dataset.confirme !== "1") {
+          bouton.dataset.confirme = "1";
+          bouton.textContent = "Confirmer la suppression";
+          minuteur = setTimeout(function () { bouton.dataset.confirme = "0"; bouton.textContent = "Supprimer"; }, 4000);
+          return;
+        }
+        clearTimeout(minuteur);
+        bouton.disabled = true;
+        bouton.textContent = "Suppression…";
+        try {
+          var rep = await OCD.appelerAuth("/realisations/" + encodeURIComponent(r.id), { method: "DELETE" });
+          rep.photos.forEach(function (u) { OCD.supprimerPhoto(u); });
+          carte.remove();
+          if (!document.getElementById("liste").children.length) document.getElementById("statutListe").textContent = "Vous n’avez pas encore publié de réalisation.";
+        } catch (err) {
+          bouton.disabled = false;
+          bouton.dataset.confirme = "0";
+          bouton.textContent = "Supprimer";
+          document.getElementById("statutListe").textContent = err.message;
+        }
+      });
+      carte = OCD.carteRealisation(r, { auteur: false, actions: [bouton] });
+      return carte;
+    }
+
+    async function chargerListe() {
+      if (enCours || termine) return;
+      enCours = true;
+      var statut = document.getElementById("statutListe");
+      statut.textContent = "Chargement…";
+      try {
+        var lot = await OCD.appelerAuth("/mes-realisations" + (curseur ? "?avant=" + encodeURIComponent(curseur) : ""));
+        lot.forEach(function (r) { document.getElementById("liste").appendChild(carteMaPublication(r)); });
+        if (lot.length < 10) termine = true;
+        if (lot.length) curseur = lot[lot.length - 1].id;
+        statut.textContent = document.getElementById("liste").children.length === 0 ? "Vous n’avez pas encore publié de réalisation." : "";
+        document.getElementById("btnPlus").hidden = termine;
+      } catch (err) {
+        statut.textContent = err.message;
+      }
+      enCours = false;
+    }
+    async function rechargerListe() {
+      document.getElementById("liste").replaceChildren();
+      curseur = null; termine = false;
+      await chargerListe();
+    }
+    document.getElementById("btnPlus").addEventListener("click", chargerListe);
+
+    document.getElementById("btnDeconnexion").addEventListener("click", function () {
+      OCD.deconnecter();
+      window.location.href = "compte.html";
+    });
+
+    // ---------- Chargement de la page ----------
+    async function demarrer() {
+      if (!OCD.estConnecte()) { chargement.replaceChildren(OCD.invitationConnexion("Votre session a expiré ou vous n’êtes pas connecté.")); return; }
+      try {
+        var moi = await OCD.appelerAuth("/mon-profil");
+        authId = moi.auth_id;
+        if (!moi.profil) {
+          chargement.replaceChildren("Vous n’avez pas encore de profil prestataire. ",
+            el("a", { href: "profil.html", texte: "Créer mon profil" }), ".");
+          return;
+        }
+        var p = moi.profil;
+        var photo = document.getElementById("moiPhoto");
+        photo.src = OCD.avatar(p.photo_url).src;
+        photo.alt = "Votre photo de profil";
+        document.getElementById("moiNom").textContent = p.nom_affiche;
+        document.getElementById("moiMetiers").textContent = (p.metiers || []).map(function (m) { return m.nom; }).join(" · ");
+        document.getElementById("lienPublic").href = "prestataire.html?id=" + encodeURIComponent(p.id);
+        if (new URLSearchParams(location.search).get("profil") === "ok") document.getElementById("bandeauProfil").hidden = false;
+
+        chargement.hidden = true;
+        document.getElementById("contenu").hidden = false;
+        chargerListe();
+      } catch (err) {
+        if (err.statut === 401) chargement.replaceChildren(OCD.invitationConnexion("Votre session a expiré ou vous n’êtes pas connecté."));
+        else chargement.textContent = err.message;
+      }
+    }
+    demarrer();
+  </script>
+</body>
+</html>

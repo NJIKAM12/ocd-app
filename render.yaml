@@ -1,0 +1,23 @@
+# Mise en ligne sur Render (offre gratuite) : New + > Blueprint > choisir le dépôt ocd-app
+services:
+  - type: web
+    name: ocd-app
+    runtime: node
+    plan: free
+    region: frankfurt
+    rootDir: api
+    buildCommand: npm install
+    startCommand: node index.js
+    healthCheckPath: /sante
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_KEY
+        sync: false
+      - key: SITE_URL
+        sync: false

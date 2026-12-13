@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a3d91">
+  <title>OCD · Espace prestataire</title>
+  <link rel="stylesheet" href="ocd.css">
+  <style>
+    .onglets { display: flex; gap: 6px; background: var(--ciel); padding: 4px; border-radius: 12px; margin-bottom: 16px; }
+    .onglet { flex: 1; border: none; background: transparent; padding: 10px; border-radius: 9px; font-size: 15px; font-weight: 600; color: var(--gris); cursor: pointer; font-family: inherit; }
+    .onglet.actif { background: #fff; color: var(--bleu-nuit); box-shadow: 0 1px 4px rgba(10, 61, 145, .15); }
+    form .bouton { margin-top: 18px; }
+    .bienvenue h2 { color: var(--bleu-nuit); margin-bottom: 4px; }
+    .bienvenue p { margin: 0 0 10px; color: var(--gris); }
+    .liste-boutons { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+  </style>
+</head>
+<body>
+  <header class="haut">
+    <div class="barre">
+      <img data-ocd="icone" alt="Icône OCD" width="38" height="38">
+      <strong>OCD</strong>
+      <a class="lien-haut" href="index.html">← Accueil</a>
+    </div>
+    <div class="intro">
+      <h1>Espace prestataire</h1>
+      <p>Créez votre compte, présentez-vous et montrez vos réalisations à tous ceux qui cherchent vos services.</p>
+    </div>
+  </header>
+
+  <main>
+    <div class="carte">
+      <div id="blocAcces">
+        <div class="onglets">
+          <button type="button" class="onglet actif" id="ongletInscription">Créer mon compte</button>
+          <button type="button" class="onglet" id="ongletConnexion">Me connecter</button>
+        </div>
+
+        <form id="formInscription">
+          <label for="insNom">Nom ou nom d’activité</label>
+          <input id="insNom" type="text" autocomplete="name" maxlength="100" required>
+
+          <label for="insEmail">Adresse e-mail</label>
+          <input id="insEmail" type="email" autocomplete="email" required>
+
+          <label for="insTel">Téléphone (facultatif)</label>
+          <input id="insTel" type="tel" autocomplete="tel" placeholder="+237 6XX XX XX XX">
+
+          <label for="insMdp">Mot de passe</label>
+          <input id="insMdp" type="password" autocomplete="new-password" minlength="8" required>
+          <p class="aide">Au moins 8 caractères.</p>
+
+          <button type="submit" class="bouton large" id="btnInscription">Créer mon compte</button>
+        </form>
+
+        <form id="formConnexion" hidden>
+          <label for="conEmail">Adresse e-mail</label>
+          <input id="conEmail" type="email" autocomplete="email" required>
+
+          <label for="conMdp">Mot de passe</label>
+          <input id="conMdp" type="password" autocomplete="current-password" required>
+
+          <button type="submit" class="bouton large" id="btnConnexion">Me connecter</button>
+          <p style="text-align:center;margin:12px 0 0"><button type="button" class="lien-bouton" id="lienOubli">Mot de passe oublié ?</button></p>
+        </form>
+
+        <form id="formOubli" hidden>
+          <p class="sous">Entrez l’adresse e-mail de votre compte. Nous vous enverrons un lien pour choisir un nouveau mot de passe.</p>
+          <label for="oubliEmail">Adresse e-mail</label>
+          <input id="oubliEmail" type="email" autocomplete="email" required>
+          <button type="submit" class="bouton large" id="btnOubli">Envoyer le lien</button>
+          <p style="text-align:center;margin:12px 0 0"><button type="button" class="lien-bouton" id="retourConnexion">← Retour à la connexion</button></p>
+        </form>
+      </div>
+
+      <div id="blocCompte" class="bienvenue" hidden>
+        <h2 id="salut"></h2>
+        <p id="courriel"></p>
+        <div class="liste-boutons">
+          <a class="bouton" id="lienEspace" href="espace.html">Mon espace : publier mes réalisations</a>
+          <a class="bouton clair" id="lienProfil" href="profil.html">Compléter mon profil</a>
+          <button type="button" class="bouton clair" id="btnDeconnexion">Me déconnecter</button>
+        </div>
+      </div>
+
+      <p class="message" id="message" role="status"></p>
+    </div>
+  </main>
+
+  <script src="ocd.js"></script>
+  <script>
+    var blocAcces = document.getElementById("blocAcces");
+    var blocCompte = document.getElementById("blocCompte");
+    var formInscription = document.getElementById("formInscription");
+    var formConnexion = document.getElementById("formConnexion");
+    var formOubli = document.getElementById("formOubli");
+    var ongletInscription = document.getElementById("ongletInscription");
+    var ongletConnexion = document.getElementById("ongletConnexion");
+    var message = document.getElementById("message");
+
+    function dire(texte, type) {
+      message.textContent = texte || "";
+      message.className = "message" + (type ? " " + type : "");
+    }
+
+    function choisirOnglet(nom) {
+      var inscription = nom === "inscription";
+      formInscription.hidden = !inscription;
+      formConnexion.hidden = inscription;
+      formOubli.hidden = true;
+      ongletInscription.classList.toggle("actif", inscription);
+      ongletConnexion.classList.toggle("actif", !inscription);
+      dire("");
+    }
+
+    // Après connexion : profil à créer, ou espace de publication
+    async function aller() {
+      var moi = await OCD.appelerAuth("/moi");
+      window.location.href = moi.prestataire_id ? "espace.html" : "profil.html";
+    }
+
+    async function afficherCompte() {
+      if (!OCD.estConnecte()) return;
+      try {
+        var moi = await OCD.appelerAuth("/moi");
+        document.getElementById("salut").textContent = "Bonjour " + moi.nom + " 👋";
+        document.getElementById("courriel").textContent = moi.email;
+        if (moi.prestataire_id) {
+          document.getElementById("lienProfil").textContent = "Modifier mon profil";
+        } else {
+          document.getElementById("lienEspace").hidden = true;
+          document.getElementById("lienProfil").className = "bouton";
+          document.getElementById("lienProfil").textContent = "Créer mon profil prestataire";
+        }
+        blocAcces.hidden = true;
+        blocCompte.hidden = false;
+      } catch (e) {
+        if (e.statut === 401) { OCD.deconnecter(); choisirOnglet("connexion"); dire("Votre session a expiré. Reconnectez-vous.", "erreur"); }
+        else dire(e.message, "erreur");
+      }
+    }
+
+    async function envoyer(chemin, corps, bouton, texteBouton) {
+      bouton.disabled = true;
+      bouton.textContent = "Patientez…";
+      dire("");
+      try {
+        return await OCD.appeler(chemin, OCD.envoyerJson("POST", corps));
+      } finally {
+        bouton.disabled = false;
+        bouton.textContent = texteBouton;
+      }
+    }
+
+    formInscription.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      try {
+        var rep = await envoyer("/inscription", {
+          nom: document.getElementById("insNom").value,
+          email: document.getElementById("insEmail").value,
+          telephone: document.getElementById("insTel").value,
+          mot_de_passe: document.getElementById("insMdp").value
+        }, document.getElementById("btnInscription"), "Créer mon compte");
+        formInscription.reset();
+        if (rep.token) {
+          OCD.enregistrerSession(rep.token, rep.refresh_token);
+          dire("Compte créé. Redirection…", "ok");
+          await aller();
+        } else {
+          choisirOnglet("connexion");
+          dire(rep.message, "ok");
+        }
+      } catch (err) {
+        dire(err.message, "erreur");
+      }
+    });
+
+    formConnexion.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      try {
+        var rep = await envoyer("/connexion", {
+          email: document.getElementById("conEmail").value,
+          mot_de_passe: document.getElementById("conMdp").value
+        }, document.getElementById("btnConnexion"), "Me connecter");
+        formConnexion.reset();
+        OCD.enregistrerSession(rep.token, rep.refresh_token);
+        dire("Connexion réussie. Redirection…", "ok");
+        await aller();
+      } catch (err) {
+        dire(err.message, "erreur");
+      }
+    });
+
+    document.getElementById("lienOubli").addEventListener("click", function () {
+      document.getElementById("oubliEmail").value = document.getElementById("conEmail").value;
+      formConnexion.hidden = true;
+      formOubli.hidden = false;
+      dire("");
+    });
+    document.getElementById("retourConnexion").addEventListener("click", function () { choisirOnglet("connexion"); });
+
+    formOubli.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      try {
+        var rep = await envoyer("/mot-de-passe-oublie", {
+          email: document.getElementById("oubliEmail").value
+        }, document.getElementById("btnOubli"), "Envoyer le lien");
+        dire(rep.message, "ok");
+      } catch (err) {
+        dire(err.message, "erreur");
+      }
+    });
+
+    document.getElementById("btnDeconnexion").addEventListener("click", function () {
+      OCD.deconnecter();
+      blocAcces.hidden = false;
+      blocCompte.hidden = true;
+      choisirOnglet("connexion");
+      dire("Vous êtes déconnecté.", "ok");
+    });
+
+    ongletInscription.addEventListener("click", function () { choisirOnglet("inscription"); });
+    ongletConnexion.addEventListener("click", function () { choisirOnglet("connexion"); });
+
+    afficherCompte();
+  </script>
+</body>
+</html>

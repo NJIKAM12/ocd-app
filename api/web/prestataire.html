@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a3d91">
+  <title>Profil · OCD</title>
+  <link rel="stylesheet" href="ocd.css">
+  <style>
+    .tete { display: flex; gap: 16px; align-items: flex-start; }
+    .tete-texte { flex: 1; min-width: 0; }
+    .tete-texte h1 { font-size: 22px; color: var(--bleu-nuit); }
+    .ligne { margin: 6px 0 0; font-size: 14px; color: var(--gris); }
+    .dispo { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--ok); margin-right: 6px; }
+    .dispo.non { background: #b0b8c6; }
+    .description { margin: 14px 0 0; white-space: pre-wrap; word-wrap: break-word; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .titre-ligne { margin: 22px 2px 10px; }
+    .titre-ligne h2 { font-size: 19px; color: var(--bleu-nuit); }
+  </style>
+</head>
+<body>
+  <header class="haut court">
+    <div class="barre" style="margin-bottom:0">
+      <img data-ocd="icone" alt="Icône OCD" width="38" height="38">
+      <strong>OCD</strong>
+      <a class="lien-haut" href="index.html">← Accueil</a>
+    </div>
+  </header>
+
+  <main class="sans-recouvrement">
+    <p class="statut" id="chargement">Chargement du profil…</p>
+
+    <section id="profil" hidden>
+      <div class="carte">
+        <div class="tete">
+          <img class="avatar grand" id="pPhoto" alt="">
+          <div class="tete-texte">
+            <h1 id="pNom"></h1>
+            <div class="puces" id="pMetiers" style="margin-top:8px"></div>
+            <p class="ligne" id="pLieu"></p>
+            <p class="ligne" id="pZone"></p>
+            <p class="ligne" id="pDispo"></p>
+            <p class="ligne" id="pNote"></p>
+          </div>
+        </div>
+        <p class="description" id="pDescription"></p>
+        <div class="actions" id="pActions"></div>
+      </div>
+
+      <div class="titre-ligne"><h2>Réalisations</h2></div>
+      <div id="grille"></div>
+      <p class="statut" id="statutReal"></p>
+      <button type="button" class="bouton clair large" id="btnPlus" hidden>Voir plus de réalisations</button>
+    </section>
+  </main>
+
+  <footer>
+    <span class="ocean">Mon Océan</span>
+    OCD · Les opportunités c’est dehors.
+  </footer>
+
+  <script src="ocd.js"></script>
+  <script>
+    var el = OCD.el;
+    var id = new URLSearchParams(location.search).get("id");
+    var curseur = null, enCours = false, termine = false, total = 0;
+
+    function texteZone(p) {
+      if (p.zone === "monde") return "Intervient partout, y compris à distance (en ligne).";
+      if (p.zone === "pays") return "Intervient partout en " + (p.pays_nom || "son pays") + ".";
+      return "Se déplace jusqu’à " + p.rayon_km + " km autour de " + p.ville + ".";
+    }
+
+    async function chargerRealisations() {
+      if (enCours || termine) return;
+      enCours = true;
+      var statut = document.getElementById("statutReal");
+      var btn = document.getElementById("btnPlus");
+      statut.textContent = "Chargement…";
+      try {
+        var lot = await OCD.appeler("/prestataires/" + encodeURIComponent(id) + "/realisations" + (curseur ? "?avant=" + encodeURIComponent(curseur) : ""));
+        lot.forEach(function (r) { document.getElementById("grille").appendChild(OCD.carteRealisation(r, { auteur: false })); });
+        total += lot.length;
+        if (lot.length < 9) termine = true;
+        if (lot.length) curseur = lot[lot.length - 1].id;
+        statut.textContent = total === 0 ? "Aucune réalisation publiée pour le moment." : "";
+        btn.hidden = termine;
+      } catch (err) {
+        statut.textContent = err.message;
+      }
+      enCours = false;
+    }
+
+    async function demarrer() {
+      var chargement = document.getElementById("chargement");
+      if (!id || !/^\d+$/.test(id)) { chargement.textContent = "Ce profil n’existe pas."; return; }
+      try {
+        var p = await OCD.appeler("/prestataires/" + encodeURIComponent(id));
+        document.title = p.nom_affiche + " · OCD";
+
+        var photo = document.getElementById("pPhoto");
+        var avatar = OCD.avatar(p.photo_url, "grand");
+        photo.src = avatar.src;
+        photo.alt = "Photo de " + p.nom_affiche;
+
+        var nom = document.getElementById("pNom");
+        nom.textContent = p.nom_affiche;
+        if (p.verifie) nom.appendChild(el("span", { class: "badge", texte: "Vérifié" }));
+
+        var zoneMetiers = document.getElementById("pMetiers");
+        (p.metiers || []).forEach(function (m) { zoneMetiers.appendChild(el("span", { class: "puce fixe", texte: m })); });
+
+        document.getElementById("pLieu").textContent = "📍 " + OCD.lieuTexte(p);
+        document.getElementById("pZone").textContent = texteZone(p);
+        var dispo = document.getElementById("pDispo");
+        dispo.append(el("span", { class: "dispo" + (p.disponible ? "" : " non") }), p.disponible ? "Disponible actuellement" : "Indisponible pour le moment");
+        var note = document.getElementById("pNote");
+        if (Number(p.note_moyenne) > 0) note.append(el("span", { class: "etoile", texte: "★" }), " " + p.note_moyenne + "/5 (" + p.nb_avis + " avis)");
+        else note.hidden = true;
+
+        var description = document.getElementById("pDescription");
+        if (p.description) description.textContent = p.description; else description.hidden = true;
+
+        var actions = document.getElementById("pActions");
+        var wa = OCD.lienWhatsApp(p.whatsapp);
+        if (wa) actions.appendChild(el("a", { class: "bouton whatsapp", href: wa, target: "_blank", rel: "noopener noreferrer", texte: "Contacter sur WhatsApp" }));
+
+        chargement.hidden = true;
+        document.getElementById("profil").hidden = false;
+        document.getElementById("btnPlus").addEventListener("click", chargerRealisations);
+        chargerRealisations();
+
+        // Si c'est mon propre profil : raccourcis pour le modifier
+        if (OCD.estConnecte()) {
+          try {
+            var moi = await OCD.appelerAuth("/moi");
+            if (String(moi.prestataire_id) === String(p.id)) {
+              actions.appendChild(el("a", { class: "bouton", href: "espace.html", texte: "Publier une réalisation" }));
+              actions.appendChild(el("a", { class: "bouton clair", href: "profil.html", texte: "Modifier mon profil" }));
+            }
+          } catch (e) {}
+        }
+        if (!actions.children.length) actions.hidden = true;
+      } catch (err) {
+        chargement.textContent = err.statut === 404 ? "Ce profil n’existe pas." : err.message;
+      }
+    }
+    demarrer();
+  </script>
+</body>
+</html>

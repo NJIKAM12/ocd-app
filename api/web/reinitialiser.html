@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a3d91">
+  <meta name="referrer" content="no-referrer">
+  <title>OCD · Nouveau mot de passe</title>
+  <link rel="stylesheet" href="ocd.css">
+</head>
+<body>
+  <header class="haut">
+    <div class="barre">
+      <img data-ocd="icone" alt="Icône OCD" width="38" height="38">
+      <strong>OCD</strong>
+      <a class="lien-haut" href="index.html">← Accueil</a>
+    </div>
+    <div class="intro">
+      <h1>Nouveau mot de passe</h1>
+      <p>Choisissez un nouveau mot de passe pour votre compte.</p>
+    </div>
+  </header>
+
+  <main>
+    <div class="carte">
+      <form id="formNouveau" hidden>
+        <label for="mdp1">Nouveau mot de passe</label>
+        <input id="mdp1" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>
+        <p class="aide">Au moins 8 caractères.</p>
+
+        <label for="mdp2">Confirmez le mot de passe</label>
+        <input id="mdp2" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>
+
+        <button type="submit" class="bouton large" id="btnValider" style="margin-top:18px">Enregistrer le mot de passe</button>
+      </form>
+
+      <div id="resultat" hidden>
+        <strong id="resultatTitre"></strong>
+        <p class="aide" id="resultatTexte"></p>
+        <a class="bouton" id="resultatLien" href="compte.html">Me connecter</a>
+      </div>
+
+      <p class="message" id="message" role="status"></p>
+    </div>
+  </main>
+
+  <script src="ocd.js"></script>
+  <script>
+    var formulaire = document.getElementById("formNouveau");
+    var message = document.getElementById("message");
+    var jeton = null;
+
+    function dire(texte, type) {
+      message.textContent = texte || "";
+      message.className = "message" + (type ? " " + type : "");
+    }
+
+    function afficherResultat(titre, texte, lienTexte) {
+      formulaire.hidden = true;
+      document.getElementById("resultat").hidden = false;
+      document.getElementById("resultatTitre").textContent = titre;
+      document.getElementById("resultatTexte").textContent = texte;
+      document.getElementById("resultatLien").textContent = lienTexte;
+    }
+
+    // Le lien de l’e-mail apporte un jeton dans l’adresse (après le #) : on le lit, puis on l’efface de l’adresse.
+    var parametres = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    jeton = parametres.get("access_token");
+    var probleme = parametres.get("error_code") || parametres.get("error");
+    history.replaceState(null, "", window.location.pathname);
+
+    if (probleme || !jeton) {
+      afficherResultat(
+        "Ce lien ne fonctionne plus.",
+        "Il a expiré, il a déjà été utilisé, ou il est incomplet. Refaites une demande : « Me connecter », puis « Mot de passe oublié ? ».",
+        "Refaire une demande");
+    } else {
+      formulaire.hidden = false;
+    }
+
+    formulaire.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      var a = document.getElementById("mdp1").value;
+      var b = document.getElementById("mdp2").value;
+      if (a !== b) { dire("Les deux mots de passe ne sont pas identiques.", "erreur"); return; }
+      var bouton = document.getElementById("btnValider");
+      bouton.disabled = true;
+      bouton.textContent = "Patientez…";
+      dire("");
+      try {
+        await OCD.appeler("/nouveau-mot-de-passe", OCD.envoyerJson("POST", { token: jeton, mot_de_passe: a }));
+        jeton = null;
+        OCD.deconnecter();
+        afficherResultat("✅ Mot de passe modifié !", "Vous pouvez maintenant vous connecter avec votre nouveau mot de passe.", "Me connecter");
+        dire("");
+      } catch (err) {
+        dire(err.message, "erreur");
+        bouton.disabled = false;
+        bouton.textContent = "Enregistrer le mot de passe";
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a3d91">
+  <title>OCD · Les opportunités c’est dehors</title>
+  <link rel="stylesheet" href="ocd.css">
+  <style>
+    .champ { display: flex; gap: 8px; }
+    .saisie-boite { flex: 1; min-width: 0; position: relative; }
+    .saisie { display: flex; align-items: center; gap: 8px; border: 2px solid var(--bordure); border-radius: 12px; padding: 0 12px; background: #fff; margin: 0; }
+    .saisie:focus-within { border-color: var(--bleu); }
+    .saisie svg { flex: none; }
+    .saisie input { flex: 1; min-width: 0; border: none; padding: 13px 0; border-radius: 0; background: transparent; }
+    .champ .bouton { flex: none; padding: 0 16px; }
+    .lieu-ligne { margin-top: 12px; font-size: 14px; color: var(--gris); display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+    .lieu-ligne strong { color: var(--bleu-nuit); }
+    #panneauLieu { margin-top: 8px; padding: 12px; background: var(--ciel); border-radius: 12px; }
+    #panneauLieu label:first-child { margin-top: 0; }
+    .lieu-boutons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .titre-ligne { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 18px 2px 10px; }
+    .titre-ligne h2 { font-size: 19px; color: var(--bleu-nuit); }
+    #sentinelle { height: 1px; }
+  </style>
+</head>
+<body>
+  <header class="haut">
+    <div class="barre">
+      <img data-ocd="icone" alt="Icône OCD" width="38" height="38">
+      <strong>OCD</strong>
+      <a class="lien-haut" id="lienCompte" href="compte.html">Proposer mes services</a>
+    </div>
+    <img class="signature" data-ocd="signature" alt="OCD : les opportunités c’est dehors. Mon Océan">
+  </header>
+
+  <main>
+    <div class="carte">
+      <form id="formRecherche" autocomplete="off">
+        <div class="champ">
+          <div class="saisie-boite">
+            <label class="saisie">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0b63e5" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7"></circle><line x1="16.5" y1="16.5" x2="21" y2="21"></line>
+              </svg>
+              <input id="mot" type="search" placeholder="Plombier, couture, informatique…" aria-label="Que cherchez-vous ?" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sugg">
+            </label>
+            <div class="sugg" id="sugg" hidden role="listbox"></div>
+          </div>
+          <button type="submit" class="bouton">Rechercher</button>
+        </div>
+      </form>
+
+      <div class="lieu-ligne">
+        <span aria-hidden="true">📍</span> Autour de : <strong id="lieuTexte">Partout en Afrique</strong>
+        <button type="button" class="lien-bouton" id="btnLieu">Changer</button>
+      </div>
+
+      <div id="panneauLieu" hidden>
+        <label for="lieuPays">Pays</label>
+        <select id="lieuPays"></select>
+        <label for="lieuVille">Ville (facultatif)</label>
+        <div><input type="text" id="lieuVille" placeholder="Commencez à écrire votre ville" autocomplete="off"></div>
+        <div class="lieu-boutons">
+          <button type="button" class="bouton clair" id="btnGps">📍 Utiliser ma position</button>
+          <button type="button" class="bouton clair" id="btnEffacer">Tout effacer</button>
+        </div>
+        <p class="aide" id="lieuAide">Choisir un lieu permet de voir la distance et les prestataires qui interviennent chez vous.</p>
+      </div>
+
+      <div class="puces" id="puces"></div>
+    </div>
+
+    <section id="blocResultats" hidden>
+      <div class="titre-ligne">
+        <h2 id="titreResultats"></h2>
+        <button type="button" class="lien-bouton" id="btnRetour">← Réalisations</button>
+      </div>
+      <div id="resultats"></div>
+    </section>
+
+    <section id="blocFil">
+      <div class="titre-ligne"><h2>Réalisations récentes</h2></div>
+      <div id="fil"></div>
+      <p class="statut" id="statutFil"></p>
+      <div id="sentinelle"></div>
+      <button type="button" class="bouton clair large" id="btnPlus" hidden>Voir plus</button>
+    </section>
+  </main>
+
+  <footer>
+    <span class="ocean">Mon Océan</span>
+    OCD · Les opportunités c’est dehors.
+  </footer>
+
+  <script src="ocd.js"></script>
+  <script>
+    var el = OCD.el;
+    var champMot = document.getElementById("mot");
+    var boiteSugg = document.getElementById("sugg");
+    var blocResultats = document.getElementById("blocResultats");
+    var blocFil = document.getElementById("blocFil");
+
+    if (OCD.estConnecte()) {
+      var lienCompte = document.getElementById("lienCompte");
+      lienCompte.textContent = "Mon espace";
+      lienCompte.href = "espace.html";
+    }
+
+    // ---------- Lieu choisi (gardé dans le navigateur) ----------
+    var lieu = null;
+    try { lieu = JSON.parse(OCD.lire("ocd_lieu")); } catch (e) { lieu = null; }
+
+    var selectPays = document.getElementById("lieuPays");
+    var champVille = document.getElementById("lieuVille");
+    var aideLieu = document.getElementById("lieuAide");
+
+    function sauverLieu() { OCD.ecrire("ocd_lieu", lieu ? JSON.stringify(lieu) : null); majTexteLieu(); }
+    function majTexteLieu() {
+      var t = "Partout en Afrique";
+      if (lieu) {
+        var morceaux = [lieu.ville, lieu.pays_nom].filter(Boolean);
+        if (morceaux.length) t = morceaux.join(", ");
+      }
+      document.getElementById("lieuTexte").textContent = t;
+    }
+    majTexteLieu();
+
+    document.getElementById("btnLieu").addEventListener("click", function () {
+      var panneau = document.getElementById("panneauLieu");
+      panneau.hidden = !panneau.hidden;
+    });
+
+    OCD.remplirPays(selectPays, "Tous les pays d’Afrique").then(function () {
+      if (lieu && lieu.pays_code) selectPays.value = lieu.pays_code;
+      if (lieu && lieu.ville) champVille.value = lieu.ville;
+    }).catch(function () {});
+
+    function relancerSiBesoin() { if (derniereRecherche) rechercher(derniereRecherche); }
+
+    selectPays.addEventListener("change", function () {
+      var option = selectPays.options[selectPays.selectedIndex];
+      lieu = selectPays.value ? { pays_code: selectPays.value, pays_nom: option.textContent, ville: null, lat: null, lng: null } : null;
+      champVille.value = "";
+      sauverLieu();
+      relancerSiBesoin();
+    });
+
+    OCD.autocompleteVille(champVille, function () { return selectPays.value; }, function (v) {
+      lieu = { pays_code: v.pays_code || selectPays.value || null, pays_nom: v.pays_nom, ville: v.nom, lat: v.lat, lng: v.lng };
+      if (lieu.pays_code && selectPays.querySelector('option[value="' + lieu.pays_code + '"]')) selectPays.value = lieu.pays_code;
+      sauverLieu();
+      relancerSiBesoin();
+    });
+
+    document.getElementById("btnGps").addEventListener("click", function () {
+      if (!navigator.geolocation) { aideLieu.textContent = "La géolocalisation n’est pas disponible. Choisissez un pays et une ville."; return; }
+      aideLieu.textContent = "Recherche de votre position…";
+      navigator.geolocation.getCurrentPosition(function (pos) {
+        var option = selectPays.options[selectPays.selectedIndex];
+        lieu = {
+          pays_code: selectPays.value || null,
+          pays_nom: selectPays.value ? option.textContent : null,
+          ville: "Ma position",
+          lat: pos.coords.latitude, lng: pos.coords.longitude
+        };
+        champVille.value = "";
+        aideLieu.textContent = "Position enregistrée. Choisissez aussi votre pays pour de meilleurs résultats.";
+        sauverLieu();
+        relancerSiBesoin();
+      }, function () {
+        aideLieu.textContent = "Position refusée ou indisponible. Choisissez un pays et une ville.";
+      });
+    });
+
+    document.getElementById("btnEffacer").addEventListener("click", function () {
+      lieu = null; selectPays.value = ""; champVille.value = "";
+      aideLieu.textContent = "Lieu effacé : recherche dans toute l’Afrique.";
+      sauverLieu();
+      relancerSiBesoin();
+    });
+
+    // ---------- Propositions pendant la frappe ----------
+    var elementsSugg = [], actif = -1, minuteurSugg = null, numeroSugg = 0;
+
+    function fermerSugg() {
+      boiteSugg.hidden = true; boiteSugg.replaceChildren();
+      elementsSugg = []; actif = -1;
+      champMot.setAttribute("aria-expanded", "false");
+    }
+    function marquerActif(i) {
+      actif = i;
+      elementsSugg.forEach(function (e, k) { e.noeud.classList.toggle("actif", k === i); });
+      if (i >= 0) elementsSugg[i].noeud.scrollIntoView({ block: "nearest" });
+    }
+    function choisirSugg(e) {
+      if (e.type === "metier") { champMot.value = e.nom; fermerSugg(); rechercher(e.nom); }
+      else { window.location.href = "prestataire.html?id=" + encodeURIComponent(e.id); }
+    }
+    function afficherSugg(d) {
+      boiteSugg.replaceChildren(); elementsSugg = []; actif = -1;
+      function ajouter(donnee, noeud) {
+        noeud.addEventListener("mousedown", function (ev) { ev.preventDefault(); });
+        noeud.addEventListener("click", function () { choisirSugg(donnee); });
+        boiteSugg.appendChild(noeud);
+        elementsSugg.push({ noeud: noeud, type: donnee.type, nom: donnee.nom, id: donnee.id });
+      }
+      if (d.metiers.length) {
+        boiteSugg.appendChild(el("div", { class: "sugg-titre", texte: "Métiers" }));
+        d.metiers.forEach(function (m) {
+          ajouter({ type: "metier", nom: m.nom }, el("div", { class: "sugg-item", role: "option" },
+            el("span", { texte: m.nom }), el("small", { texte: m.nb + (m.nb > 1 ? " prestataires" : " prestataire") })));
+        });
+      }
+      if (d.prestataires.length) {
+        boiteSugg.appendChild(el("div", { class: "sugg-titre", texte: "Prestataires" }));
+        d.prestataires.forEach(function (p) {
+          ajouter({ type: "prestataire", nom: p.nom_affiche, id: p.id }, el("div", { class: "sugg-item", role: "option" },
+            OCD.avatar(p.photo_url),
+            el("div", {}, el("div", { texte: p.nom_affiche }), el("div", { class: "sugg-sous", texte: p.ville || "" }))));
+        });
+      }
+      if (!elementsSugg.length) { fermerSugg(); return; }
+      boiteSugg.hidden = false;
+      champMot.setAttribute("aria-expanded", "true");
+    }
+
+    champMot.addEventListener("input", function () {
+      clearTimeout(minuteurSugg);
+      var q = champMot.value.trim();
+      if (!q) { fermerSugg(); return; }
+      minuteurSugg = setTimeout(async function () {
+        var mon = ++numeroSugg;
+        try {
+          var d = await OCD.appeler("/suggestions?q=" + encodeURIComponent(q));
+          if (mon !== numeroSugg || champMot.value.trim() !== q) return;
+          afficherSugg(d);
+        } catch (e) { fermerSugg(); }
+      }, 200);
+    });
+    champMot.addEventListener("keydown", function (e) {
+      if (boiteSugg.hidden) return;
+      if (e.key === "ArrowDown") { e.preventDefault(); marquerActif(Math.min(actif + 1, elementsSugg.length - 1)); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); marquerActif(Math.max(actif - 1, 0)); }
+      else if (e.key === "Enter" && actif >= 0) { e.preventDefault(); choisirSugg(elementsSugg[actif]); }
+      else if (e.key === "Escape") { fermerSugg(); }
+    });
+    document.addEventListener("click", function (e) {
+      if (!e.target.closest(".saisie-boite")) fermerSugg();
+    });
+
+    // Métiers les plus demandés (raccourcis sous la barre de recherche)
+    OCD.appeler("/suggestions?q=").then(function (d) {
+      var zone = document.getElementById("puces");
+      d.metiers.forEach(function (m) {
+        zone.appendChild(el("button", { type: "button", class: "puce", texte: m.nom, onclick: function () { champMot.value = m.nom; rechercher(m.nom); } }));
+      });
+    }).catch(function () {});
+
+    // ---------- Recherche ----------
+    var derniereRecherche = "";
+
+    document.getElementById("formRecherche").addEventListener("submit", function (e) {
+      e.preventDefault();
+      rechercher(champMot.value);
+    });
+    document.getElementById("btnRetour").addEventListener("click", function () {
+      champMot.value = ""; derniereRecherche = "";
+      blocResultats.hidden = true; blocFil.hidden = false;
+    });
+
+    async function rechercher(texte) {
+      var q = String(texte || "").trim();
+      fermerSugg();
+      if (q.length < 2) { champMot.focus(); return; }
+      derniereRecherche = q;
+      blocFil.hidden = true; blocResultats.hidden = false;
+      var titre = document.getElementById("titreResultats");
+      var zone = document.getElementById("resultats");
+      titre.textContent = "Recherche en cours…";
+      zone.replaceChildren();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      try {
+        var params = new URLSearchParams({ q: q });
+        if (lieu && lieu.lat !== null && lieu.lat !== undefined) { params.set("lat", lieu.lat); params.set("lng", lieu.lng); }
+        if (lieu && lieu.pays_code) params.set("pays", lieu.pays_code);
+        var liste = await OCD.appeler("/prestataires?" + params.toString());
+        if (q !== derniereRecherche) return;
+        if (liste.length === 0) {
+          titre.textContent = "Aucun résultat pour « " + q + " »";
+          zone.appendChild(el("p", { class: "statut", texte: "Essayez un autre mot, ou changez le lieu (« Autour de »)." }));
+          return;
+        }
+        titre.textContent = liste.length + (liste.length > 1 ? " résultats" : " résultat") + " pour « " + q + " »";
+        liste.forEach(function (p) { zone.appendChild(OCD.carteResultat(p)); });
+      } catch (err) {
+        titre.textContent = "Recherche impossible";
+        zone.appendChild(el("p", { class: "statut", texte: err.message }));
+      }
+    }
+
+    // ---------- Fil des réalisations (défilement continu) ----------
+    var fil = document.getElementById("fil");
+    var statutFil = document.getElementById("statutFil");
+    var btnPlus = document.getElementById("btnPlus");
+    var sentinelle = document.getElementById("sentinelle");
+    var curseur = null, enCours = false, termine = false, dejaVu = 0, enErreur = false;
+
+    async function chargerFil() {
+      if (enCours || termine) return;
+      enCours = true;
+      enErreur = false;
+      statutFil.textContent = dejaVu === 0 ? "Chargement des réalisations…" : "Chargement…";
+      try {
+        var lot = await OCD.appeler("/fil" + (curseur ? "?avant=" + encodeURIComponent(curseur) : ""));
+        lot.forEach(function (r) { fil.appendChild(OCD.carteRealisation(r)); });
+        dejaVu += lot.length;
+        if (lot.length < 8) termine = true;
+        if (lot.length) curseur = lot[lot.length - 1].id;
+        if (dejaVu === 0) {
+          statutFil.textContent = "Aucune réalisation publiée pour le moment. Soyez le premier : proposez vos services et partagez votre travail.";
+        } else {
+          statutFil.textContent = termine ? "Vous avez tout vu pour le moment." : "";
+        }
+        btnPlus.hidden = termine;
+      } catch (err) {
+        enErreur = true;                       // on s'arrête : plus de nouvelles tentatives automatiques
+        statutFil.textContent = err.message;
+        btnPlus.textContent = "Réessayer";
+        btnPlus.hidden = false;
+      }
+      enCours = false;
+      verifierSentinelle();
+    }
+
+    function verifierSentinelle() {
+      if (termine || enCours || enErreur || blocFil.hidden) return;
+      if (sentinelle.getBoundingClientRect().top < window.innerHeight + 300) chargerFil();
+    }
+
+    btnPlus.addEventListener("click", function () { btnPlus.textContent = "Voir plus"; chargerFil(); });
+    window.addEventListener("scroll", verifierSentinelle, { passive: true });
+    window.addEventListener("resize", verifierSentinelle);
+    chargerFil();
+  </script>
+</body>
+</html>

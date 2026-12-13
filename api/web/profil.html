@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a3d91">
+  <title>OCD · Mon profil prestataire</title>
+  <link rel="stylesheet" href="ocd.css">
+  <style>
+    .photo { display: flex; align-items: center; gap: 16px; margin: 10px 0 4px; }
+    .photo .avatar { width: 92px; height: 92px; border-width: 3px; }
+    .ligne-metier { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+    .ligne-metier input { flex: 1; min-width: 0; }
+    .retirer { flex: none; border: none; background: var(--ciel); color: var(--erreur); font-size: 20px; line-height: 1; width: 42px; height: 44px; border-radius: 10px; cursor: pointer; }
+    .position-ok { color: var(--ok); }
+  </style>
+</head>
+<body>
+  <header class="haut">
+    <div class="barre">
+      <img data-ocd="icone" alt="Icône OCD" width="38" height="38">
+      <strong>OCD</strong>
+      <a class="lien-haut" href="compte.html">← Mon compte</a>
+    </div>
+    <div class="intro">
+      <h1>Mon profil prestataire</h1>
+      <p>Présentez-vous et dites où vous intervenez. Vos réalisations parleront ensuite pour vous.</p>
+    </div>
+  </header>
+
+  <main>
+    <div class="carte statut" id="chargement">Chargement de votre profil…</div>
+
+    <form id="formProfil" hidden>
+      <div class="section">
+        <h2>Photo et présentation</h2>
+        <div class="photo">
+          <img class="avatar" id="apercu" alt="Votre photo de profil">
+          <div>
+            <button type="button" class="bouton clair" id="btnPhoto">Choisir une photo</button>
+            <p class="aide" id="aidePhoto">Un visage ou votre logo. La photo est réduite automatiquement.</p>
+            <input type="file" id="fichierPhoto" accept="image/*" hidden>
+          </div>
+        </div>
+
+        <label for="nomAffiche">Nom affiché aux clients</label>
+        <input type="text" id="nomAffiche" maxlength="80" required placeholder="Ex : Mbarga Plomberie">
+
+        <label for="description">Présentez votre activité</label>
+        <textarea id="description" maxlength="600" placeholder="Ex : Je répare et j’installe… Je travaille avec soin et dans les délais."></textarea>
+      </div>
+
+      <div class="section">
+        <h2>Mon métier</h2>
+        <p class="sous">Écrivez votre métier avec vos mots. S’il n’est pas dans la liste, ce n’est pas grave : il sera ajouté pour que les clients puissent vous trouver. Vous pouvez en indiquer jusqu’à 5.</p>
+        <div id="listeMetiers"></div>
+        <datalist id="propositionsMetiers"></datalist>
+        <div style="margin-top:10px"><button type="button" class="bouton clair" id="btnAjoutMetier">+ Ajouter un autre métier</button></div>
+      </div>
+
+      <div class="section">
+        <h2>Où êtes-vous ?</h2>
+        <label for="pays">Pays</label>
+        <select id="pays" required></select>
+
+        <label for="ville">Ville</label>
+        <div><input type="text" id="ville" maxlength="60" required placeholder="Commencez à écrire votre ville" autocomplete="off"></div>
+        <p class="aide" id="aidePosition">Choisissez votre ville dans la liste qui apparaît.</p>
+        <div style="margin-top:10px"><button type="button" class="bouton clair" id="btnGps">📍 Ma ville n’apparaît pas : utiliser ma position</button></div>
+        <p class="aide">Les clients voient seulement la distance, jamais votre position exacte.</p>
+      </div>
+
+      <div class="section">
+        <h2>Où intervenez-vous ?</h2>
+        <label for="zone">Zone d’intervention</label>
+        <select id="zone">
+          <option value="local">Dans ma ville et ses environs</option>
+          <option value="pays">Partout dans mon pays</option>
+          <option value="monde">Partout, y compris à distance (en ligne)</option>
+        </select>
+        <p class="aide" id="aideZone"></p>
+        <div id="blocRayon">
+          <label for="rayon">Jusqu’à combien de kilomètres vous déplacez-vous ?</label>
+          <input type="number" id="rayon" min="1" max="1000" value="20" inputmode="numeric">
+          <p class="aide">Vous choisissez librement, de 1 à 1000 km.</p>
+        </div>
+      </div>
+
+      <div class="section">
+        <h2>Contact et disponibilité</h2>
+        <label for="whatsapp">Numéro WhatsApp (facultatif)</label>
+        <input type="tel" id="whatsapp" placeholder="+237 6XX XX XX XX" autocomplete="tel">
+        <p class="aide">Ce numéro sera visible par les clients qui consultent votre profil.</p>
+        <label class="case"><input type="checkbox" id="disponible" checked> Je suis disponible actuellement</label>
+      </div>
+
+      <p class="message" id="message" role="status"></p>
+      <button type="submit" class="bouton large" id="btnEnregistrer">Enregistrer mon profil</button>
+    </form>
+  </main>
+
+  <script src="ocd.js"></script>
+  <script>
+    var el = OCD.el;
+    var formulaire = document.getElementById("formProfil");
+    var chargement = document.getElementById("chargement");
+    var message = document.getElementById("message");
+    var selectPays = document.getElementById("pays");
+    var champVille = document.getElementById("ville");
+    var aidePosition = document.getElementById("aidePosition");
+    var listeMetiers = document.getElementById("listeMetiers");
+    var selectZone = document.getElementById("zone");
+
+    var authId = null;       // identifiant de la personne connectée
+    var photoUrl = null;     // adresse publique de la photo
+    var villeChoisie = null; // { lat, lng } venant de la liste de villes
+    var positionGps = null;  // { lat, lng } venant de « Utiliser ma position »
+
+    function dire(contenu, type) {
+      message.className = "message" + (type ? " " + type : "");
+      message.textContent = "";
+      if (typeof contenu === "string") message.textContent = contenu;
+      else if (contenu) message.appendChild(contenu);
+    }
+
+    function lienReconnexion() {
+      return el("span", {}, "Votre session a expiré. ", el("a", { href: "compte.html", texte: "Reconnectez-vous" }), ", puis revenez ici.");
+    }
+
+    // ---------- Métiers (saisie libre avec propositions) ----------
+    var minuteurMetiers = null;
+    function proposerMetiers(texte) {
+      clearTimeout(minuteurMetiers);
+      minuteurMetiers = setTimeout(async function () {
+        try {
+          var liste = await OCD.appeler("/metiers?q=" + encodeURIComponent(texte.trim()));
+          var dl = document.getElementById("propositionsMetiers");
+          dl.replaceChildren();
+          liste.forEach(function (m) { dl.appendChild(el("option", { value: m.nom })); });
+        } catch (e) {}
+      }, 200);
+    }
+
+    function ajouterMetier(valeur) {
+      if (listeMetiers.children.length >= 5) { dire("Vous pouvez indiquer 5 métiers au maximum.", "erreur"); return; }
+      var champ = el("input", {
+        type: "text", maxlength: "40", list: "propositionsMetiers", autocomplete: "off",
+        placeholder: "Ex : Plombier, Développeur web, Couturière…", "aria-label": "Métier"
+      });
+      champ.value = valeur || "";
+      champ.addEventListener("input", function () { proposerMetiers(champ.value); });
+      champ.addEventListener("focus", function () { proposerMetiers(champ.value); });
+      var retirer = el("button", {
+        type: "button", class: "retirer", "aria-label": "Retirer ce métier", texte: "×",
+        onclick: function () { if (listeMetiers.children.length > 1) ligne.remove(); else champ.value = ""; }
+      });
+      var ligne = el("div", { class: "ligne-metier" }, champ, retirer);
+      listeMetiers.appendChild(ligne);
+    }
+    document.getElementById("btnAjoutMetier").addEventListener("click", function () { ajouterMetier(""); });
+
+    // ---------- Position ----------
+    function positionActuelle() { return villeChoisie || positionGps; }
+
+    OCD.autocompleteVille(champVille, function () { return selectPays.value; }, function (v) {
+      villeChoisie = { lat: v.lat, lng: v.lng };
+      positionGps = null;
+      if (v.pays_code && selectPays.querySelector('option[value="' + v.pays_code + '"]')) selectPays.value = v.pays_code;
+      aidePosition.className = "aide position-ok";
+      aidePosition.textContent = "✔ Ville choisie : " + v.nom + (v.region ? ", " + v.region : "") + ".";
+    });
+    champVille.addEventListener("input", function () {
+      villeChoisie = null;
+      if (!positionGps) { aidePosition.className = "aide"; aidePosition.textContent = "Choisissez votre ville dans la liste qui apparaît."; }
+    });
+    selectPays.addEventListener("change", function () {
+      villeChoisie = null;
+      if (!positionGps) { aidePosition.className = "aide"; aidePosition.textContent = "Choisissez votre ville dans la liste qui apparaît."; }
+    });
+
+    document.getElementById("btnGps").addEventListener("click", function () {
+      if (!navigator.geolocation) { aidePosition.textContent = "La géolocalisation n’est pas disponible sur cet appareil."; return; }
+      aidePosition.className = "aide";
+      aidePosition.textContent = "Recherche de votre position…";
+      navigator.geolocation.getCurrentPosition(function (pos) {
+        positionGps = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        villeChoisie = null;
+        aidePosition.className = "aide position-ok";
+        aidePosition.textContent = "✔ Position enregistrée. Écrivez le nom de votre ville ou quartier dans la case ci-dessus.";
+      }, function () {
+        aidePosition.textContent = "Position refusée ou indisponible. Choisissez votre ville dans la liste.";
+      });
+    });
+
+    // ---------- Zone d'intervention ----------
+    var AIDES_ZONE = {
+      local: "Les clients proches de vous (dans la distance choisie) vous trouveront.",
+      pays: "Tous les clients de votre pays pourront vous trouver, quelle que soit la ville.",
+      monde: "Idéal pour les services faits à distance (informatique, design, cours en ligne…) : les clients d’où qu’ils soient pourront vous trouver."
+    };
+    function majZone() {
+      document.getElementById("aideZone").textContent = AIDES_ZONE[selectZone.value];
+      document.getElementById("blocRayon").hidden = selectZone.value !== "local";
+    }
+    selectZone.addEventListener("change", majZone);
+    majZone();
+
+    // ---------- Photo de profil ----------
+    document.getElementById("btnPhoto").addEventListener("click", function () { document.getElementById("fichierPhoto").click(); });
+    document.getElementById("fichierPhoto").addEventListener("change", async function (e) {
+      var fichier = e.target.files[0];
+      if (!fichier) return;
+      var aide = document.getElementById("aidePhoto");
+      aide.textContent = "Envoi de la photo…";
+      try {
+        var blob = await OCD.reduireImage(fichier, { max: 480, carre: true, qualite: 0.82 });
+        var adresse = await OCD.televerser("profils", authId + "/profil.jpg", blob);
+        photoUrl = adresse + "?v=" + Date.now();
+        document.getElementById("apercu").src = URL.createObjectURL(blob);
+        aide.textContent = "Photo envoyée. Pensez à enregistrer votre profil.";
+      } catch (err) {
+        if (err.statut === 401) dire(lienReconnexion(), "erreur");
+        aide.textContent = err.message;
+      }
+      e.target.value = "";
+    });
+
+    // ---------- Enregistrement ----------
+    formulaire.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      var position = positionActuelle();
+      if (!selectPays.value) { dire("Choisissez votre pays.", "erreur"); return; }
+      if (!position) { dire("Choisissez votre ville dans la liste proposée, ou utilisez votre position.", "erreur"); return; }
+
+      var bouton = document.getElementById("btnEnregistrer");
+      bouton.disabled = true;
+      bouton.textContent = "Enregistrement…";
+      dire("");
+      try {
+        await OCD.appelerAuth("/mon-profil", OCD.envoyerJson("PUT", {
+          nom_affiche: document.getElementById("nomAffiche").value,
+          description: document.getElementById("description").value,
+          metiers: Array.from(listeMetiers.querySelectorAll("input")).map(function (i) { return i.value; }),
+          pays_code: selectPays.value,
+          ville: champVille.value,
+          lat: position.lat,
+          lng: position.lng,
+          zone: selectZone.value,
+          rayon_km: document.getElementById("rayon").value,
+          whatsapp: document.getElementById("whatsapp").value,
+          photo_url: photoUrl,
+          disponible: document.getElementById("disponible").checked
+        }));
+        dire("✅ Profil bien enregistré ! Direction votre espace pour publier vos réalisations…", "ok");
+        setTimeout(function () { window.location.href = "espace.html?profil=ok"; }, 1500);
+      } catch (err) {
+        if (err.statut === 401) dire(lienReconnexion(), "erreur"); else dire(err.message, "erreur");
+        bouton.disabled = false;
+        bouton.textContent = "Enregistrer mon profil";
+      }
+    });
+
+    // ---------- Chargement de la page ----------
+    async function demarrer() {
+      if (!OCD.estConnecte()) {
+        chargement.replaceChildren(OCD.invitationConnexion("Votre session a expiré ou vous n’êtes pas connecté."));
+        return;
+      }
+      try {
+        var reponses = await Promise.all([
+          OCD.remplirPays(selectPays, "— Choisir votre pays —"),
+          OCD.appelerAuth("/mon-profil")
+        ]);
+        var moi = reponses[1];
+        authId = moi.auth_id;
+        document.getElementById("apercu").src = OCD.avatar(null).src;
+
+        var p = moi.profil;
+        if (p) {
+          document.getElementById("nomAffiche").value = p.nom_affiche || "";
+          document.getElementById("description").value = p.description || "";
+          selectPays.value = p.pays_code || "";
+          champVille.value = p.ville || "";
+          selectZone.value = p.zone || "local";
+          document.getElementById("rayon").value = p.rayon_km || 20;
+          document.getElementById("whatsapp").value = p.whatsapp || "";
+          document.getElementById("disponible").checked = p.disponible;
+          villeChoisie = { lat: Number(p.lat), lng: Number(p.lng) };
+          aidePosition.className = "aide position-ok";
+          aidePosition.textContent = "✔ Position enregistrée. Choisissez une autre ville dans la liste pour la changer.";
+          if (p.photo_url) { photoUrl = p.photo_url; document.getElementById("apercu").src = p.photo_url; }
+          (p.metiers || []).forEach(function (m) { ajouterMetier(m.nom); });
+          majZone();
+        } else {
+          document.getElementById("nomAffiche").value = moi.utilisateur.nom || "";
+        }
+        if (listeMetiers.children.length === 0) ajouterMetier("");
+
+        chargement.hidden = true;
+        formulaire.hidden = false;
+      } catch (err) {
+        if (err.statut === 401) chargement.replaceChildren(OCD.invitationConnexion("Votre session a expiré ou vous n’êtes pas connecté."));
+        else chargement.textContent = err.message;
+      }
+    }
+    demarrer();
+  </script>
+</body>
+</html>
