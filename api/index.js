@@ -676,7 +676,7 @@ const curseur = (v) => (v !== undefined && estIdentifiant(v) ? String(v) : null)
 
 // GET /fil?avant=123 : les réalisations de tout le monde, pour l'accueil
 app.get('/fil', route(async (req, res) => {
-  res.json(await listerRealisations({ avant: curseur(req.query.avant), limite: 8 }));
+  res.json(await listerRealisations({ avant: curseur(req.query.avant), limite: 6 }));
 }));
 
 // GET /prestataires/:id/realisations?avant=123 : les réalisations d'un prestataire

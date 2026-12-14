@@ -4,6 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0a3d91">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icones/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="OCD">
   <title>OCD · Les opportunités c’est dehors</title>
   <link rel="stylesheet" href="ocd.css">
   <style>
@@ -69,6 +74,16 @@
       </div>
 
       <div class="puces" id="puces"></div>
+    </div>
+
+    <div class="carte" id="boiteInstall" hidden>
+      <div style="display:flex;gap:12px;align-items:center">
+        <img data-ocd="icone" alt="" width="48" height="48" style="border-radius:12px;flex:none">
+        <div style="flex:1;min-width:0"><strong style="color:var(--bleu-nuit)">Installer l’application OCD</strong>
+          <div class="aide" id="texteInstall"></div></div>
+        <button type="button" class="lien-bouton" id="fermerInstall" aria-label="Fermer">✕</button>
+      </div>
+      <button type="button" class="bouton large" id="btnInstall" hidden style="margin-top:10px">📲 Installer</button>
     </div>
 
     <section id="blocResultats" hidden>
@@ -299,6 +314,34 @@
       }
     }
 
+    // ---------- Installer l’application ----------
+    (function () {
+      var boite = document.getElementById("boiteInstall");
+      var texte = document.getElementById("texteInstall");
+      var bouton = document.getElementById("btnInstall");
+      if (OCD.dejaInstallee() || OCD.lire("ocd_install_ferme") === "1") return;
+
+      function proposerAndroid() {
+        texte.textContent = "Accès direct depuis l’écran d’accueil, plein écran et chargement plus rapide.";
+        bouton.hidden = false;
+        boite.hidden = false;
+      }
+      if (OCD.peutInstaller()) proposerAndroid();
+      else document.addEventListener("ocd-installable", proposerAndroid);
+      if (OCD.iphone()) {
+        texte.textContent = "Sur iPhone : touchez le bouton Partager (le carré avec une flèche), puis « Sur l’écran d’accueil ».";
+        boite.hidden = false;
+      }
+      bouton.addEventListener("click", function () {
+        OCD.installer().then(function (accepte) { if (accepte) boite.hidden = true; });
+      });
+      document.addEventListener("ocd-installee", function () { boite.hidden = true; });
+      document.getElementById("fermerInstall").addEventListener("click", function () {
+        OCD.ecrire("ocd_install_ferme", "1");
+        boite.hidden = true;
+      });
+    })();
+
     // ---------- Fil des réalisations (défilement continu) ----------
     var fil = document.getElementById("fil");
     var statutFil = document.getElementById("statutFil");
@@ -315,7 +358,7 @@
         var lot = await OCD.appeler("/fil" + (curseur ? "?avant=" + encodeURIComponent(curseur) : ""));
         lot.forEach(function (r) { fil.appendChild(OCD.carteRealisation(r)); });
         dejaVu += lot.length;
-        if (lot.length < 8) termine = true;
+        if (lot.length < 6) termine = true;
         if (lot.length) curseur = lot[lot.length - 1].id;
         if (dejaVu === 0) {
           statutFil.textContent = "Aucune réalisation publiée pour le moment. Soyez le premier : proposez vos services et partagez votre travail.";
